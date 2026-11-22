@@ -1,0 +1,42 @@
+services:
+  database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: employeehub
+      POSTGRES_USER: employeehub
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD in .env}
+    volumes:
+      - employeehub_database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U employeehub -d employeehub"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: jdbc:postgresql://database:5432/employeehub
+      DATABASE_USER: employeehub
+      STORAGE_LOCATION: /app/private-uploads
+      CORS_ALLOWED_ORIGIN: ${APP_ORIGIN:-http://localhost}
+    volumes:
+      - employeehub_uploads:/app/private-uploads
+    depends_on:
+      database:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-80}:80"
+    depends_on:
+      - api
+
+volumes:
+  employeehub_database:
+  employeehub_uploads:
