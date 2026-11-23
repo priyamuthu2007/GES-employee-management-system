@@ -18,6 +18,50 @@ The bootstrap user is created only when both bootstrap variables are set and no 
 - UI: Node.js 20+; run from `frontend` with `npm install` and `npm run dev`.
 - Configure `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, `JWT_SECRET`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, and `CORS_ALLOWED_ORIGIN` for the API. Set `VITE_API_URL` if the API is not proxied at `/api`.
 
+### Exact Windows commands
+
+```powershell
+# PostgreSQL 17.12 installed by the Windows installer is often not on PATH.
+$env:Path += ";C:\Program Files\PostgreSQL\17\bin"
+
+# Repository root
+Copy-Item .env.example .env
+openssl rand -base64 32
+# Paste the generated value into JWT_SECRET in .env, and set the remaining secrets.
+
+# Docker deployment
+docker compose up --build
+
+# Native PostgreSQL setup (run once)
+psql -U postgres -c "CREATE USER employeehub WITH PASSWORD 'replace-with-a-strong-password';"
+psql -U postgres -c "CREATE DATABASE employeehub OWNER employeehub;"
+
+# Backend
+Set-Location backend
+$env:DATABASE_URL='jdbc:postgresql://localhost:5432/employeehub'
+$env:DATABASE_USER='employeehub'
+$env:DATABASE_PASSWORD='replace-with-a-strong-password'
+$env:JWT_SECRET='paste-a-base64-key-with-at-least-32-random-bytes'
+$env:BOOTSTRAP_ADMIN_EMAIL='admin@your-company.example'
+$env:BOOTSTRAP_ADMIN_PASSWORD='replace-with-a-unique-password-at-least-12-characters'
+mvn spring-boot:run
+
+# Frontend in a second terminal
+Set-Location ../frontend
+npm install
+npm run dev
+```
+
+Use Maven 3.9+ if `mvn` is not already on PATH. The API runs at `http://localhost:8080`; the Vite UI runs at `http://localhost:5173`.
+
+Verify migrations and startup:
+
+```powershell
+Invoke-RestMethod http://localhost:8080/actuator/health
+psql "postgresql://employeehub:<password>@localhost:5432/employeehub" -c "\dt"
+psql "postgresql://employeehub:<password>@localhost:5432/employeehub" -c "SELECT COUNT(*) FROM employees;"
+```
+
 Database changes are managed by Flyway. Hibernate validates the schema on startup. PostgreSQL data and uploads use separate Docker volumes. Uploaded files are stored under a non-public storage directory, with UUID-based names and metadata in PostgreSQL; downloads pass through authenticated API endpoints.
 
 ## Access model
@@ -27,6 +71,12 @@ Database changes are managed by Flyway. Hibernate validates the schema on startu
 - `VIEWER`: employee search and profile/document metadata. File downloads require explicit authorization by an administrator.
 
 The application does not seed sample employees or hard-code dashboard values. It starts with an empty directory; add real employee records after signing in.
+
+## Certificate and qualification association
+
+Add a qualification through `POST /api/employees/{employeeId}/qualifications`. When uploading a certificate through `POST /api/employees/{employeeId}/documents`, supply the optional `qualificationId` multipart/query parameter. The API rejects a qualification ID that belongs to a different employee. The employee profile API and UI return the same employee's qualification and associated certificate metadata; certificates are not shared across employee profiles.
+
+Certificate metadata can be updated through `PUT /api/documents/{documentId}/metadata`. File bytes can be replaced through `PUT /api/documents/{documentId}/replace`. Deletion is retention-safe: SUPER_ADMIN removes the active record and preserves the stored file and audit metadata.
 
 ## API outline
 

@@ -5,6 +5,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Entity
 @Table(name = "qualifications")
 @Getter @Setter @NoArgsConstructor
@@ -18,4 +21,6 @@ public class Qualification {
     private String university;
     private Integer graduationYear;
     private String grade;
+    @OneToMany(mappedBy = "qualification")
+    private List<EmployeeDocument> certificates = new ArrayList<>();
 }

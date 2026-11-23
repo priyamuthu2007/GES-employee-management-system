@@ -12,6 +12,7 @@ public interface EmployeeDocumentRepository extends JpaRepository<EmployeeDocume
     Optional<EmployeeDocument> findByIdAndEmployeeId(Long id, Long employeeId);
     Optional<EmployeeDocument> findByIdAndDeletedFalse(Long id);
     List<EmployeeDocument> findByEmployeeIdAndDeletedFalseOrderByUploadedAtDesc(Long employeeId);
+    List<EmployeeDocument> findByQualificationIdAndDeletedFalseOrderByUploadedAtDesc(Long qualificationId);
     @Query("select d from EmployeeDocument d where d.deleted = false and d.expiryDate between :from and :to order by d.expiryDate")
     List<EmployeeDocument> findExpiring(@Param("from") LocalDate from, @Param("to") LocalDate to);
 }

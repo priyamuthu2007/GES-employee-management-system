@@ -44,4 +44,15 @@ class DocumentStorageServiceTest {
         assertThrows(IllegalArgumentException.class, () -> storage.storeImage(
                 new MockMultipartFile("file", "profile.pdf", "application/pdf", pdf)));
     }
+
+    @Test
+    void storedDocumentRemainsAccessibleAfterStorageServiceRestart() throws IOException {
+        DocumentStorageService firstInstance = new DocumentStorageService(temporaryDirectory.toString());
+        byte[] jpg = new byte[]{(byte) 0xff, (byte) 0xd8, (byte) 0xff, 1, 2, 3};
+
+        var stored = firstInstance.store(new MockMultipartFile("file", "certificate.jpg", "image/jpeg", jpg));
+
+        DocumentStorageService restartedInstance = new DocumentStorageService(temporaryDirectory.toString());
+        assertArrayEquals(jpg, Files.readAllBytes(restartedInstance.resolve(stored.key())));
+    }
 }

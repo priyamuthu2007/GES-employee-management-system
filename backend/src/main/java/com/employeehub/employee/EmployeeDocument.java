@@ -19,6 +19,8 @@ public class EmployeeDocument {
     private Long id;
     @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(nullable = false)
     private Employee employee;
+    @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "qualification_id")
+    private Qualification qualification;
     @Column(nullable = false) private String name;
     @Enumerated(EnumType.STRING) @Column(nullable = false) private Category category = Category.OTHER;
     private String issuingOrganization;

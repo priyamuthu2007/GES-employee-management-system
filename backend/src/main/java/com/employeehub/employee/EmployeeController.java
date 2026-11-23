@@ -214,7 +214,8 @@ public class EmployeeController {
                         q.getUniversity(), q.getGraduationYear(), q.getGrade())).toList(),
                 e.getDocuments().stream().filter(d -> !d.isDeleted()).map(d -> new DocumentView(d.getId(), d.getName(), d.getCategory(), d.getIssuingOrganization(),
                         d.getIssueDate(), d.getExpiryDate(), d.getFileType(), d.getUploadedAt(), d.getVerificationStatus(),
-                        d.getUploadedBy(), d.isViewerDownloadAllowed())).toList(),
+                        d.getUploadedBy(), d.isViewerDownloadAllowed(),
+                        d.getQualification() == null ? null : d.getQualification().getId())).toList(),
                 e.getEmploymentHistory().stream().map(record -> new EmploymentView(record.getId(), record.getDesignation(),
                         record.getDepartment(), record.getStartDate(), record.getEndDate(), record.getNotes())).toList());
     }
@@ -230,7 +231,7 @@ public class EmployeeController {
     public record QualificationView(Long id, String qualification, String institution, String university, Integer graduationYear, String grade) {}
     public record DocumentView(Long id, String name, EmployeeDocument.Category category, String issuingOrganization,
             LocalDate issueDate, LocalDate expiryDate, String fileType, Instant uploadedAt,
-            EmployeeDocument.VerificationStatus verificationStatus, String uploadedBy, boolean viewerDownloadAllowed) {}
+            EmployeeDocument.VerificationStatus verificationStatus, String uploadedBy, boolean viewerDownloadAllowed, Long qualificationId) {}
     public record ActivityView(Long id, String actor, String action, String summary, Instant occurredAt) {}
     public record EmploymentView(Long id, String designation, String department, LocalDate startDate, LocalDate endDate, String notes) {}
     public record EmployeeView(Long id, String employeeId, String fullName, String email, String phone, LocalDate dateOfBirth,
