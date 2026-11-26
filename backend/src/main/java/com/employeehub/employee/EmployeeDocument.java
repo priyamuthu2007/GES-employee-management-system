@@ -4,12 +4,14 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
 @Table(name = "employee_documents")
+@BatchSize(size = 32)
 @Getter @Setter @NoArgsConstructor
 public class EmployeeDocument {
     public enum VerificationStatus { PENDING, VERIFIED, REJECTED }

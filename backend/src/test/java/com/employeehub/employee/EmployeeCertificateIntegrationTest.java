@@ -1,5 +1,7 @@
 package com.employeehub.employee;
 
+import com.employeehub.department.Department;
+import com.employeehub.department.DepartmentRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -19,7 +21,9 @@ import static org.junit.jupiter.api.Assertions.*;
 @Import(EmployeeCertificateIntegrationTest.TestSecurityConfig.class)
 class EmployeeCertificateIntegrationTest {
     @Autowired EmployeeRepository employees;
+    @Autowired DepartmentRepository departments;
     @Autowired QualificationRepository qualifications;
+    @Autowired EmploymentRecordRepository employmentRecords;
     @Autowired EmployeeDocumentRepository documents;
 
     @TestConfiguration
@@ -68,6 +72,43 @@ class EmployeeCertificateIntegrationTest {
     }
 
     @Test
+    void qualificationAndEmploymentHistoryUpdatesPersist() {
+        Employee employee = employee("EMP-00006", "Jordan Lee", "jordan@example.com");
+        Qualification qualification = qualification(employee, "Bachelor of Science");
+        qualification.setInstitution("Original College");
+        qualification.setGraduationYear(2020);
+        qualification.setGrade("3.4 CGPA");
+        qualifications.save(qualification);
+
+        qualification.setInstitution("Updated College");
+        qualification.setGraduationYear(2021);
+        qualification.setGrade("85%");
+        qualifications.save(qualification);
+
+        EmploymentRecord record = new EmploymentRecord();
+        record.setEmployee(employee);
+        record.setDesignation("Engineer");
+        record.setDepartment("Engineering");
+        record.setStartDate(LocalDate.of(2021, 1, 1));
+        employee.getEmploymentHistory().add(record);
+        employee = employees.saveAndFlush(employee);
+        record = employee.getEmploymentHistory().get(0);
+
+        record.setDesignation("Senior Engineer");
+        record.setEndDate(LocalDate.of(2024, 12, 31));
+        employmentRecords.saveAndFlush(record);
+
+        Employee reloaded = employees.findById(employee.getId()).orElseThrow();
+        Qualification reloadedQualification = qualifications.findById(qualification.getId()).orElseThrow();
+        EmploymentRecord reloadedRecord = reloaded.getEmploymentHistory().get(0);
+        assertEquals("Updated College", reloadedQualification.getInstitution());
+        assertEquals(2021, reloadedQualification.getGraduationYear());
+        assertEquals("85%", reloadedQualification.getGrade());
+        assertEquals("Senior Engineer", reloadedRecord.getDesignation());
+        assertEquals(LocalDate.of(2024, 12, 31), reloadedRecord.getEndDate());
+    }
+
+    @Test
     void searchUpdateAndDeactivatePersistForEmployeeCrud() {
         Employee employee = employee("EMP-00004", "Taylor Engineer", "taylor@example.com");
 
@@ -82,6 +123,29 @@ class EmployeeCertificateIntegrationTest {
         employee.setStatus(Employee.Status.INACTIVE);
         employees.save(employee);
         assertEquals(Employee.Status.INACTIVE, employees.findById(employee.getId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    void departmentAssignmentIsPersistedAndSupportsExactFilteringAndStatistics() {
+        Department department = departments.save(new Department("Platform"));
+        Employee employee = employee("EMP-00005", "Morgan Platform", "morgan@example.com");
+        employee.setDepartment(department.getName());
+        employee.setDepartmentRef(department);
+        employees.save(employee);
+
+        assertEquals(1, employees.countByDepartmentId(department.getId()));
+        assertEquals(1, employees.search("", "platform", Pageable.ofSize(20)).getTotalElements());
+        assertEquals(0, employees.search("", "Sales", Pageable.ofSize(20)).getTotalElements());
+
+        Object[] statistics = departments.findDepartmentStatistics().get(0);
+        assertEquals(department.getId(), statistics[0]);
+        assertEquals("Platform", statistics[1]);
+        assertEquals(1L, statistics[2]);
+
+        department.setName("Infrastructure");
+        departments.saveAndFlush(department);
+        assertEquals(1, employees.renameDepartmentAssignments(department.getId(), department.getName()));
+        assertEquals(1, employees.search("", "infrastructure", Pageable.ofSize(20)).getTotalElements());
     }
 
     private Employee employee(String employeeId, String name, String email) {

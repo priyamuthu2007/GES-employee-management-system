@@ -1,12 +1,18 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import api from './api'
 import { AppShell } from './components/AppShell'
-import Login from './pages/Login'
-import Dashboard from './pages/Dashboard'
-import Employees from './pages/Employees'
-import EmployeeProfile from './pages/EmployeeProfile'
-import AdminUsers from './pages/AdminUsers'
+
+const Login = lazy(() => import('./pages/Login'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Employees = lazy(() => import('./pages/Employees'))
+const EmployeeProfile = lazy(() => import('./pages/EmployeeProfile'))
+const AdminUsers = lazy(() => import('./pages/AdminUsers'))
+const Departments = lazy(() => import('./pages/Departments'))
+
+function PageLoading() {
+  return <div className="loading-state"><div className="spinner" /> Loading page…</div>
+}
 
 export default function App() {
   const [user, setUser] = useState(() => {
@@ -20,8 +26,8 @@ export default function App() {
     return () => window.removeEventListener('employeehub:logout', handleUnauthorized)
   }, [])
 
-  async function login(credentials) {
-    const { data } = await api.post('/auth/login', credentials)
+  async function login(credentials, { signal } = {}) {
+    const { data } = await api.post('/auth/login', credentials, { signal })
     localStorage.setItem('employeehub_token', data.token)
     localStorage.setItem('employeehub_user', JSON.stringify(data.user))
     setUser(data.user)
@@ -35,16 +41,19 @@ export default function App() {
     navigate('/login')
   }
 
-  return <Routes>
-    <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login onLogin={login} />} />
-    <Route path="/*" element={user ? <AppShell user={user} onLogout={logout}>
-      <Routes>
-        <Route path="/" element={<Dashboard user={user} />} />
-        <Route path="/employees" element={<Employees user={user} />} />
-        <Route path="/employees/:id" element={<EmployeeProfile user={user} />} />
-        <Route path="/admin/users" element={user.role === 'SUPER_ADMIN' ? <AdminUsers /> : <Navigate to="/" replace />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </AppShell> : <Navigate to="/login" replace />} />
-  </Routes>
+  return <Suspense fallback={<PageLoading />}>
+    <Routes>
+      <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login onLogin={login} />} />
+      <Route path="/*" element={user ? <AppShell user={user} onLogout={logout}>
+        <Routes>
+          <Route path="/" element={<Dashboard user={user} />} />
+          <Route path="/employees" element={<Employees user={user} />} />
+          <Route path="/employees/:id" element={<EmployeeProfile user={user} />} />
+          <Route path="/departments" element={<Departments user={user} />} />
+          <Route path="/admin/users" element={user.role === 'SUPER_ADMIN' ? <AdminUsers /> : <Navigate to="/" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AppShell> : <Navigate to="/login" replace />} />
+    </Routes>
+  </Suspense>
 }

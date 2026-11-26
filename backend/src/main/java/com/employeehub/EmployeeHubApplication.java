@@ -5,10 +5,13 @@ import com.employeehub.user.AppUserRepository;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.beans.factory.annotation.Value;
+import com.employeehub.security.ProductionConfigurationInitializer;
 
 @SpringBootApplication
+@EnableScheduling
 public class EmployeeHubApplication implements CommandLineRunner {
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
@@ -22,7 +25,9 @@ public class EmployeeHubApplication implements CommandLineRunner {
     }
 
     public static void main(String[] args) {
-        SpringApplication.run(EmployeeHubApplication.class, args);
+        SpringApplication application = new SpringApplication(EmployeeHubApplication.class);
+        application.addInitializers(new ProductionConfigurationInitializer());
+        application.run(args);
     }
 
     @Override

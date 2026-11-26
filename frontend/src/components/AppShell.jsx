@@ -10,6 +10,7 @@ export function AppShell({ user, onLogout, children }) {
       <nav className="side-nav">
         <NavLink to="/" end><LayoutDashboard size={18} /> Dashboard</NavLink>
         <NavLink to="/employees"><Users size={18} /> Employees <span className="nav-shortcut"><Search size={14} /></span></NavLink>
+        <NavLink to="/departments"><Building2 size={18} /> Departments</NavLink>
         {user?.role === 'SUPER_ADMIN' && <NavLink to="/admin/users"><ShieldCheck size={18} /> User access</NavLink>}
       </nav>
       <div className="sidebar-bottom">

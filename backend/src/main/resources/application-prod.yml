@@ -1,0 +1,28 @@
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+    include-exception: false
+spring:
+  datasource:
+    url: ${DATABASE_URL:}
+    username: ${DATABASE_USER:}
+    password: ${DATABASE_PASSWORD:}
+  flyway:
+    url: ${MIGRATION_DATABASE_URL:}
+    user: ${MIGRATION_DATABASE_USER:}
+    password: ${MIGRATION_DATABASE_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+app:
+  errors:
+    expose-status-reasons: false
+  jwt:
+    secret: ${JWT_SECRET:}
+  cors:
+    allowed-origin: ${CORS_ALLOWED_ORIGIN:}
+  storage:
+    location: ${STORAGE_LOCATION:}

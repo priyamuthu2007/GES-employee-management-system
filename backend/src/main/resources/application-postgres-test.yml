@@ -1,0 +1,21 @@
+spring:
+  datasource:
+    url: ${TEST_DATABASE_URL:}
+    username: ${TEST_DATABASE_USER:}
+    password: ${TEST_DATABASE_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    url: ${MIGRATION_DATABASE_URL:}
+    user: ${MIGRATION_DATABASE_USER:}
+    password: ${MIGRATION_DATABASE_PASSWORD:}
+app:
+  storage:
+    location: ${TEST_STORAGE_LOCATION:./target/postgres-test-uploads}
+    cleanup:
+      enabled: false
+  bootstrap:
+    admin-email: ""
+    admin-password: ""

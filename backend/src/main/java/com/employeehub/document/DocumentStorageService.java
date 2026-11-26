@@ -57,6 +57,10 @@ public class DocumentStorageService {
         return path;
     }
 
+    public boolean delete(String key) throws IOException {
+        return Files.deleteIfExists(resolve(key));
+    }
+
     private boolean matchesSignature(byte[] bytes, String extension) {
         return switch (extension) {
             case "pdf" -> bytes.length >= 5 && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F' && bytes[4] == '-';

@@ -10,8 +10,15 @@ spring:
   flyway:
     enabled: false
 app:
+  cors:
+    allowed-origin: http://localhost:5173
   jwt:
     secret: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
     expiration-ms: 3600000
   storage:
     location: target/test-uploads
+    replacement-retention-days: 90
+    backup-retention-days: 90
+    cleanup:
+      enabled: false
+      cron: 0 15 3 * * *

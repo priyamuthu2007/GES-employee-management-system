@@ -7,6 +7,7 @@ import com.employeehub.employee.EmployeeDocumentRepository;
 import com.employeehub.employee.EmployeeRepository;
 import com.employeehub.employee.Qualification;
 import com.employeehub.employee.QualificationRepository;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -33,11 +34,13 @@ public class DocumentController {
     private final EmployeeRepository employees;
     private final EmployeeDocumentRepository documents;
     private final DocumentStorageService storage;
+    private final DocumentRetentionService retention;
     private final com.employeehub.employee.ActivityEventRepository activity;
     private final QualificationRepository qualifications;
     public DocumentController(EmployeeRepository employees, EmployeeDocumentRepository documents, DocumentStorageService storage,
+                              DocumentRetentionService retention,
                               com.employeehub.employee.ActivityEventRepository activity, QualificationRepository qualifications) {
-        this.employees = employees; this.documents = documents; this.storage = storage; this.activity = activity;
+        this.employees = employees; this.documents = documents; this.storage = storage; this.retention = retention; this.activity = activity;
         this.qualifications = qualifications;
     }
 
@@ -76,7 +79,8 @@ public class DocumentController {
     public ResponseEntity<Resource> download(@PathVariable Long id, Authentication authentication) throws IOException {
         EmployeeDocument document = find(id);
         boolean privileged = hasRole(authentication, "SUPER_ADMIN") || hasRole(authentication, "HR_ADMIN");
-        if (!privileged && !document.isViewerDownloadAllowed())
+        if (!privileged && (!document.isViewerDownloadAllowed()
+                || document.getVerificationStatus() != EmployeeDocument.VerificationStatus.VERIFIED))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Document download has not been authorized");
         var path = storage.resolve(document.getStorageKey());
         if (!Files.exists(path)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Document file is missing from storage");
@@ -94,9 +98,12 @@ public class DocumentController {
         DocumentStorageService.StoredFile stored;
         try { stored = storage.store(file); }
         catch (IllegalArgumentException ex) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage()); }
+        retention.recordReplacement(document.getId(), document.getEmployee().getId(), document.getStorageKey(), authentication.getName());
         document.setStorageKey(stored.key());
         document.setFileType(stored.extension());
         document.setName(file.getOriginalFilename());
+        document.setVerificationStatus(EmployeeDocument.VerificationStatus.PENDING);
+        document.setViewerDownloadAllowed(false);
         EmployeeDocument saved = documents.save(document);
         activity.save(new com.employeehub.employee.ActivityEvent(document.getEmployee().getId(), authentication.getName(), "DOCUMENT_REPLACED", "An employee document was replaced"));
         return view(saved);
@@ -104,7 +111,7 @@ public class DocumentController {
 
     @PutMapping("/documents/{id}/metadata")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','HR_ADMIN')")
-    public EmployeeController.DocumentView updateMetadata(@PathVariable Long id, @RequestBody DocumentMetadataRequest request,
+    public EmployeeController.DocumentView updateMetadata(@PathVariable Long id, @Valid @RequestBody DocumentMetadataRequest request,
                                                           Authentication authentication) {
         EmployeeDocument document = find(id);
         Qualification qualification = validateQualification(document.getEmployee().getId(), request.qualificationId());

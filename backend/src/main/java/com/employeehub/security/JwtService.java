@@ -20,6 +20,7 @@ public class JwtService {
     public JwtService(@Value("${app.jwt.secret}") String secret, @Value("${app.jwt.expiration-ms}") long expirationMs) {
         byte[] decoded = Decoders.BASE64.decode(secret);
         if (decoded.length < 32) throw new IllegalArgumentException("JWT_SECRET must be a base64-encoded key of at least 32 bytes.");
+        if (expirationMs <= 0) throw new IllegalArgumentException("JWT_EXPIRATION_MS must be greater than zero.");
         this.key = Keys.hmacShaKeyFor(decoded);
         this.expirationMs = expirationMs;
     }
@@ -27,6 +28,7 @@ public class JwtService {
     public String issue(AppUser user) {
         Instant now = Instant.now();
         return Jwts.builder().subject(user.getEmail()).claim("role", user.getRole().name())
+                .claim("ver", user.getTokenVersion())
                 .issuedAt(Date.from(now)).expiration(Date.from(now.plusMillis(expirationMs)))
                 .signWith(key).compact();
     }
@@ -35,8 +37,18 @@ public class JwtService {
         return claims(token).getSubject();
     }
 
-    public boolean isValid(String token, String email) {
-        return email.equalsIgnoreCase(subject(token)) && claims(token).getExpiration().after(new Date());
+    public boolean isValid(String token, String email, long tokenVersion) {
+        Claims tokenClaims = claims(token);
+        Date issuedAt = tokenClaims.getIssuedAt();
+        Date expiration = tokenClaims.getExpiration();
+        Number version = tokenClaims.get("ver", Number.class);
+        return email.equalsIgnoreCase(tokenClaims.getSubject())
+                && issuedAt != null
+                && !issuedAt.after(new Date())
+                && expiration != null
+                && expiration.after(new Date())
+                && version != null
+                && version.longValue() == tokenVersion;
     }
 
     private Claims claims(String token) {

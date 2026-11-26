@@ -4,12 +4,15 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: employeehub
-      POSTGRES_USER: employeehub
-      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD in .env}
+      POSTGRES_USER: employeehub_admin
+      POSTGRES_PASSWORD: ${DATABASE_ADMIN_PASSWORD:?Set DATABASE_ADMIN_PASSWORD in .env}
+      DATABASE_MIGRATION_PASSWORD: ${DATABASE_MIGRATION_PASSWORD:?Set DATABASE_MIGRATION_PASSWORD in .env}
+      DATABASE_RUNTIME_PASSWORD: ${DATABASE_RUNTIME_PASSWORD:?Set DATABASE_RUNTIME_PASSWORD in .env}
     volumes:
       - employeehub_database:/var/lib/postgresql/data
+      - ./backend/docker/postgres/init/10-create-application-roles.sh:/docker-entrypoint-initdb.d/10-create-application-roles.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U employeehub -d employeehub"]
+      test: ["CMD-SHELL", "pg_isready -U employeehub_admin -d employeehub"]
       interval: 5s
       timeout: 5s
       retries: 12
@@ -17,12 +20,24 @@ services:
   api:
     build: ./backend
     restart: unless-stopped
-    env_file: .env
     environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       DATABASE_URL: jdbc:postgresql://database:5432/employeehub
-      DATABASE_USER: employeehub
+      DATABASE_USER: employeehub_app
+      DATABASE_PASSWORD: ${DATABASE_RUNTIME_PASSWORD:?Set DATABASE_RUNTIME_PASSWORD in .env}
+      SPRING_FLYWAY_URL: jdbc:postgresql://database:5432/employeehub
+      SPRING_FLYWAY_USER: employeehub_migrator
+      SPRING_FLYWAY_PASSWORD: ${DATABASE_MIGRATION_PASSWORD:?Set DATABASE_MIGRATION_PASSWORD in .env}
       STORAGE_LOCATION: /app/private-uploads
       CORS_ALLOWED_ORIGIN: ${APP_ORIGIN:-http://localhost}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-System Administrator}
+      DOCUMENT_RETENTION_DAYS: ${DOCUMENT_RETENTION_DAYS:-90}
+      DATABASE_BACKUP_RETENTION_DAYS: ${DATABASE_BACKUP_RETENTION_DAYS:-90}
+      DOCUMENT_CLEANUP_ENABLED: ${DOCUMENT_CLEANUP_ENABLED:-false}
+      DOCUMENT_CLEANUP_CRON: ${DOCUMENT_CLEANUP_CRON:-0 15 3 * * *}
     volumes:
       - employeehub_uploads:/app/private-uploads
     depends_on:

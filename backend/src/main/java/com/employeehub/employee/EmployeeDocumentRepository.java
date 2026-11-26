@@ -11,6 +11,7 @@ import java.util.List;
 public interface EmployeeDocumentRepository extends JpaRepository<EmployeeDocument, Long> {
     Optional<EmployeeDocument> findByIdAndEmployeeId(Long id, Long employeeId);
     Optional<EmployeeDocument> findByIdAndDeletedFalse(Long id);
+    boolean existsByStorageKeyAndDeletedFalse(String storageKey);
     List<EmployeeDocument> findByEmployeeIdAndDeletedFalseOrderByUploadedAtDesc(Long employeeId);
     List<EmployeeDocument> findByQualificationIdAndDeletedFalseOrderByUploadedAtDesc(Long qualificationId);
     @Query("select d from EmployeeDocument d where d.deleted = false and d.expiryDate between :from and :to order by d.expiryDate")

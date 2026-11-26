@@ -4,12 +4,14 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
 @Table(name = "qualifications")
+@BatchSize(size = 32)
 @Getter @Setter @NoArgsConstructor
 public class Qualification {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)

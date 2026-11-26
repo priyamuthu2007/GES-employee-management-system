@@ -1,8 +1,13 @@
 package com.employeehub.employee;
 
+import com.employeehub.department.Department;
+import com.employeehub.department.DepartmentRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -31,10 +36,14 @@ import java.util.List;
 @Transactional
 public class EmployeeController {
     private final EmployeeRepository employees;
+    private final DepartmentRepository departments;
+    private final EmploymentRecordRepository employmentRecords;
     private final ActivityEventRepository activity;
     private final DocumentStorageService storage;
-    public EmployeeController(EmployeeRepository employees, ActivityEventRepository activity, DocumentStorageService storage) {
-        this.employees = employees; this.activity = activity; this.storage = storage;
+    public EmployeeController(EmployeeRepository employees, DepartmentRepository departments, EmploymentRecordRepository employmentRecords,
+                              ActivityEventRepository activity, DocumentStorageService storage) {
+        this.employees = employees; this.departments = departments; this.employmentRecords = employmentRecords;
+        this.activity = activity; this.storage = storage;
     }
 
     @GetMapping
@@ -42,19 +51,22 @@ public class EmployeeController {
                                      @RequestParam(defaultValue = "0") int page,
                                      @RequestParam(defaultValue = "12") int size,
                                      @RequestParam(defaultValue = "fullName,asc") String sort,
+                                     @RequestParam(defaultValue = "") String department,
                                      Authentication authentication) {
         if (page < 0 || size < 1 || size > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page or page size");
         String[] parts = sort.split(",", 2);
         String field = List.of("fullName", "employeeId", "department", "dateOfJoining", "createdAt").contains(parts[0]) ? parts[0] : "fullName";
         Sort.Direction direction = parts.length > 1 && parts[1].equalsIgnoreCase("desc") ? Sort.Direction.DESC : Sort.Direction.ASC;
         boolean privileged = isPrivileged(authentication);
-        return employees.search(q.trim(), PageRequest.of(page, size, Sort.by(direction, field))).map(e -> view(e, privileged));
+        return employees.search(q.trim(), department.trim(),
+                PageRequest.of(page, size, Sort.by(direction, field))).map(e -> view(e, privileged));
     }
 
     @GetMapping("/{id}")
     public EmployeeView get(@PathVariable Long id, Authentication authentication) { return view(find(id), isPrivileged(authentication)); }
 
     @GetMapping("/{id}/photo")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','HR_ADMIN')")
     public ResponseEntity<Resource> photo(@PathVariable Long id) throws IOException {
         Employee employee = find(id);
         if (employee.getProfilePhotoKey() == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Profile photograph not found");
@@ -118,12 +130,27 @@ public class EmployeeController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','HR_ADMIN')")
     public EmployeeView deactivate(@PathVariable Long id, Authentication authentication) {
         Employee employee = find(id);
         employee.setStatus(Employee.Status.INACTIVE);
         Employee saved = employees.save(employee);
         activity.save(new ActivityEvent(id, authentication.getName(), "EMPLOYEE_DEACTIVATED", "Employee was deactivated"));
+        return view(saved, true);
+    }
+
+    @PutMapping("/{id}/activation")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','HR_ADMIN')")
+    public EmployeeView setActivation(@PathVariable Long id, @RequestParam Employee.Status status, Authentication authentication) {
+        if (status != Employee.Status.ACTIVE && status != Employee.Status.INACTIVE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only ACTIVE or INACTIVE activation states are supported");
+        }
+        Employee employee = find(id);
+        employee.setStatus(status);
+        Employee saved = employees.save(employee);
+        activity.save(new ActivityEvent(id, authentication.getName(),
+                status == Employee.Status.ACTIVE ? "EMPLOYEE_REACTIVATED" : "EMPLOYEE_DEACTIVATED",
+                status == Employee.Status.ACTIVE ? "Employee was reactivated" : "Employee was deactivated"));
         return view(saved, true);
     }
 
@@ -134,14 +161,26 @@ public class EmployeeController {
         Employee employee = find(id);
         Qualification qualification = new Qualification();
         qualification.setEmployee(employee);
-        qualification.setQualification(request.qualification());
-        qualification.setInstitution(request.institution());
-        qualification.setUniversity(request.university());
-        qualification.setGraduationYear(request.graduationYear());
-        qualification.setGrade(request.grade());
+        apply(qualification, request);
         employee.getQualifications().add(qualification);
         Employee saved = employees.save(employee);
         activity.save(new ActivityEvent(id, authentication.getName(), "QUALIFICATION_ADDED", "An education qualification was added"));
+        return view(saved, true);
+    }
+
+    @PutMapping("/{id}/qualifications/{qualificationId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','HR_ADMIN')")
+    public EmployeeView updateQualification(@PathVariable Long id, @PathVariable Long qualificationId,
+                                             @Valid @RequestBody QualificationRequest request,
+                                             Authentication authentication) {
+        Employee employee = find(id);
+        Qualification qualification = employee.getQualifications().stream()
+                .filter(item -> item.getId().equals(qualificationId))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Qualification not found for this employee"));
+        apply(qualification, request);
+        Employee saved = employees.save(employee);
+        activity.save(new ActivityEvent(id, authentication.getName(), "QUALIFICATION_UPDATED", "An education qualification was updated"));
         return view(saved, true);
     }
 
@@ -166,7 +205,29 @@ public class EmployeeController {
         return view(saved, true);
     }
 
+    @PutMapping("/{id}/employment-history/{recordId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','HR_ADMIN')")
+    public EmployeeView updateEmploymentRecord(@PathVariable Long id, @PathVariable Long recordId,
+                                                @Valid @RequestBody EmploymentRequest request,
+                                                Authentication authentication) {
+        if (request.endDate() != null && request.endDate().isBefore(request.startDate()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "End date cannot be before start date");
+        find(id);
+        EmploymentRecord record = employmentRecords.findByIdAndEmployeeId(recordId, id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Employment record not found for this employee"));
+        record.setDesignation(request.designation().trim());
+        record.setDepartment(request.department());
+        record.setStartDate(request.startDate());
+        record.setEndDate(request.endDate());
+        record.setNotes(request.notes());
+        employmentRecords.save(record);
+        Employee employee = find(id);
+        activity.save(new ActivityEvent(id, authentication.getName(), "EMPLOYMENT_HISTORY_UPDATED", "An employment history record was updated"));
+        return view(employee, true);
+    }
+
     @GetMapping("/{id}/activity")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','HR_ADMIN')")
     public List<ActivityView> activity(@PathVariable Long id) {
         find(id);
         return activity.findTop20ByEmployeeIdOrderByOccurredAtDesc(id).stream()
@@ -188,7 +249,16 @@ public class EmployeeController {
         e.setTechnicalSkills(r.technicalSkills());
         e.setEmergencyContactName(r.emergencyContactName());
         e.setEmergencyContactPhone(r.emergencyContactPhone());
-        e.setDepartment(r.department());
+        String departmentName = r.department() == null ? null : r.department().trim();
+        if (departmentName == null || departmentName.isEmpty()) {
+            e.setDepartment(null);
+            e.setDepartmentRef(null);
+        } else {
+            Department department = departments.findByNameIgnoreCaseAndActiveTrue(departmentName)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an active department"));
+            e.setDepartment(department.getName());
+            e.setDepartmentRef(department);
+        }
         e.setDesignation(r.designation());
         e.setDateOfJoining(r.dateOfJoining());
         e.setEmploymentType(r.employmentType() == null ? Employee.EmploymentType.FULL_TIME : r.employmentType());
@@ -196,6 +266,14 @@ public class EmployeeController {
         e.setWorkLocation(r.workLocation());
         e.setStatus(r.status() == null ? Employee.Status.ACTIVE : r.status());
         e.setPreviousExperience(r.previousExperience());
+    }
+
+    private void apply(Qualification qualification, QualificationRequest request) {
+        qualification.setQualification(request.qualification().trim());
+        qualification.setInstitution(request.institution());
+        qualification.setUniversity(request.university());
+        qualification.setGraduationYear(request.graduationYear());
+        qualification.setGrade(request.grade());
     }
 
     private boolean isPrivileged(Authentication authentication) {
@@ -208,25 +286,29 @@ public class EmployeeController {
                 privileged ? e.getDateOfBirth() : null, privileged ? e.getGender() : null, privileged ? e.getAddress() : null,
                 privileged ? e.getEmergencyContactName() : null, privileged ? e.getEmergencyContactPhone() : null,
                 e.getDepartment(), e.getDesignation(), e.getDateOfJoining(), e.getEmploymentType(), e.getReportingManager(),
-                e.getWorkLocation(), e.getStatus(), e.getPreviousExperience(), e.getTechnicalSkills(),
-                e.getProfilePhotoKey() == null ? null : "/employees/" + e.getId() + "/photo", e.getCreatedAt(), e.getUpdatedAt(),
+                e.getWorkLocation(), e.getStatus(), privileged ? e.getPreviousExperience() : null, e.getTechnicalSkills(),
+                !privileged || e.getProfilePhotoKey() == null ? null : "/employees/" + e.getId() + "/photo",
+                e.getCreatedAt(), e.getUpdatedAt(),
                 e.getQualifications().stream().map(q -> new QualificationView(q.getId(), q.getQualification(), q.getInstitution(),
                         q.getUniversity(), q.getGraduationYear(), q.getGrade())).toList(),
-                e.getDocuments().stream().filter(d -> !d.isDeleted()).map(d -> new DocumentView(d.getId(), d.getName(), d.getCategory(), d.getIssuingOrganization(),
+                e.getDocuments().stream().filter(d -> !d.isDeleted() && (privileged
+                        || (d.isViewerDownloadAllowed() && d.getVerificationStatus() == EmployeeDocument.VerificationStatus.VERIFIED)))
+                        .map(d -> new DocumentView(d.getId(), d.getName(), d.getCategory(), d.getIssuingOrganization(),
                         d.getIssueDate(), d.getExpiryDate(), d.getFileType(), d.getUploadedAt(), d.getVerificationStatus(),
                         d.getUploadedBy(), d.isViewerDownloadAllowed(),
                         d.getQualification() == null ? null : d.getQualification().getId())).toList(),
                 e.getEmploymentHistory().stream().map(record -> new EmploymentView(record.getId(), record.getDesignation(),
-                        record.getDepartment(), record.getStartDate(), record.getEndDate(), record.getNotes())).toList());
+                        record.getDepartment(), record.getStartDate(), record.getEndDate(),
+                        privileged ? record.getNotes() : null)).toList());
     }
 
     public record EmployeeRequest(@NotBlank String fullName, String employeeId, @NotBlank @Email String email, String phone,
             LocalDate dateOfBirth, String gender, String address, String emergencyContactName, String emergencyContactPhone,
             String department, String designation, LocalDate dateOfJoining, Employee.EmploymentType employmentType,
             String reportingManager, String workLocation, Employee.Status status, String previousExperience, String technicalSkills) {}
-    public record QualificationRequest(@NotBlank String qualification, String institution, String university,
-            Integer graduationYear, String grade) {}
-    public record EmploymentRequest(@NotBlank String designation, String department, @jakarta.validation.constraints.NotNull LocalDate startDate,
+    public record QualificationRequest(@NotBlank @Size(max = 255) String qualification, String institution, String university,
+            @Min(1900) @Max(2100) Integer graduationYear, @Size(max = 255) String grade) {}
+    public record EmploymentRequest(@NotBlank @Size(max = 255) String designation, String department, @jakarta.validation.constraints.NotNull LocalDate startDate,
             LocalDate endDate, String notes) {}
     public record QualificationView(Long id, String qualification, String institution, String university, Integer graduationYear, String grade) {}
     public record DocumentView(Long id, String name, EmployeeDocument.Category category, String issuingOrganization,

@@ -20,6 +20,7 @@ public class AppUser {
     @Column(nullable = false) private String passwordHash;
     @Enumerated(EnumType.STRING) @Column(nullable = false) private Role role;
     @Column(nullable = false) private boolean enabled = true;
+    @Column(nullable = false) private long tokenVersion;
     @Column(nullable = false, updatable = false) private Instant createdAt = Instant.now();
 
     public AppUser(String name, String email, String passwordHash, Role role) {

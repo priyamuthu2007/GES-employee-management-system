@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { ArrowDownToLine, ArrowRight, ArrowUpRight, BriefcaseBusiness, Clock3, FileWarning, Plus, Search, Users, UserRoundCheck, UserRoundX } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import api from '../api'
 import Avatar from '../components/Avatar'
 import StatusBadge from '../components/StatusBadge'
 import EmployeeForm from '../components/EmployeeForm'
 
+const DepartmentChart = lazy(() => import('../components/DepartmentChart'))
 const COLORS = ['#6873d9', '#50b99c', '#f1b85e', '#e58494', '#9d83cc', '#58a8c4']
 const number = (value) => Number(value || 0).toLocaleString()
 
@@ -36,7 +36,7 @@ export default function Dashboard({ user }) {
     </section>
     <section className="dashboard-main-grid">
       <div className="panel department-panel"><div className="panel-heading"><div><h2>Team by department</h2><p>Employee distribution across teams</p></div><span className="panel-icon"><BriefcaseBusiness size={17} /></span></div>
-        {data.departments?.length ? <><div className="chart-area"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={data.departments} dataKey="count" nameKey="department" innerRadius={69} outerRadius={94} paddingAngle={4} stroke="none">{data.departments.map((entry, index) => <Cell key={entry.department} fill={COLORS[index % COLORS.length]} />)}</Pie><Tooltip formatter={(value) => [`${value} employees`, 'Team']} /></PieChart></ResponsiveContainer><div className="chart-center"><strong>{number(data.totalEmployees)}</strong><span>PEOPLE</span></div></div><div className="department-legend">{data.departments.slice(0, 6).map((entry, index) => <div key={entry.department}><span><i style={{ backgroundColor: COLORS[index % COLORS.length] }} />{entry.department}</span><strong>{entry.count}</strong></div>)}</div></> : <div className="empty-chart">Department data will appear as employees are added.</div>}
+        {data.departments?.length ? <><Suspense fallback={<div className="chart-area" aria-label="Loading chart" />}><DepartmentChart departments={data.departments} totalEmployees={data.totalEmployees} colors={COLORS} /></Suspense><div className="department-legend">{data.departments.slice(0, 6).map((entry, index) => <div key={entry.department}><span><i style={{ backgroundColor: COLORS[index % COLORS.length] }} />{entry.department}</span><strong>{entry.count}</strong></div>)}</div></> : <div className="empty-chart">Department data will appear as employees are added.</div>}
       </div>
       <div className="panel expiring-panel"><div className="panel-heading"><div><h2>Certificates expiring</h2><p>Expiring in the next 30 days</p></div><span className="panel-icon warning-icon"><FileWarning size={17} /></span></div>
         {data.expiringDocuments?.length ? <div className="expiring-list">{data.expiringDocuments.map((doc) => <div className="expiring-item" key={doc.id}><Avatar name={doc.employeeName} size="sm" /><div className="expiring-info"><strong>{doc.employeeName}</strong><span>{doc.name}</span></div><span className="expiry-date">{doc.expiryDate}</span></div>)}</div> : <div className="empty-state"><div className="empty-icon"><FileWarning size={19} /></div><strong>All clear</strong><span>No certificates expiring in the next 30 days.</span></div>}
